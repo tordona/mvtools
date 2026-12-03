@@ -2299,7 +2299,7 @@ $pluginRule
    - Tier A (Supported: VPU >= 4K 60 fps, UMA >= 50 GB/s, P-Cores >= 4): Scale block sizes by 2x (coarse 64x64 -> fine 32x32, 8,160 blocks) to preserve macroblock count invariance. On 4K, force pel=1, sharp=0, blend=false, and size mem_limit=1280.
    - Tier B (Constrained: 25-45 GB/s or 4 E-cores): Limit 4K to single-pass coarse blocks (blk_sz = is_4k ? 64 : 32, mode=0, blend=false).
    - Tier C (Unsupported: VPU capped at 4K 30 fps, UMA < 20 GB/s, or <= 2 P-Cores on <= 7 W TDP): Dynamically bypass 4K streams via ``if (is_4k) { return src }`` immediately after the frame rate check to preserve smooth native playback. NEVER place resolution-dependent expressions above ``potplayer_source()``.
-10. Clean Script Formatting: MUST emit standard AviSynth+ syntax with one statement per line. Never collapse multiple statements onto a single line without linebreaks.
+10. Clean Script Formatting: MUST emit standard AviSynth+ syntax with one statement per line. Never collapse multiple statements onto a single line without linebreaks. If splitting multi-argument function calls, use AviSynth+ line continuation (``\`` as the first non-whitespace character on subsequent lines).
 11. Standard Header & AI Provenance: MUST format every profile header with standard metadata comments including ``# Generator: <Agent Name & Model> (AIAgentProfileGuide Rev 2.3.16)`` (e.g. Claude 3.5 Sonnet, ChatGPT-4o, Google Antigravity).
 
 Generate the complete 3-tier profile set following these exact rules:
