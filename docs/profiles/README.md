@@ -79,9 +79,9 @@ pad_val    = is_4k ? 16 : 8
 | **Snapdragon X Series** | `Eco` | Multi-level Coarse | 32×32 / 64×64 | <span title="Verified 4K 60 fps Playback">✅</span> | 1 | 4 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-X-Eco.avs) |
 | | `Balanced` | Coarse-to-Fine Refinement | 32 → 16 / 64 → 32 | <span title="Verified 4K 60 fps Playback">✅</span> | 1 | 4 / 6 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-X-Balanced.avs) |
 | | `MaxQuality` | Subpixel Coarse-to-Fine | 32 → 16 / 64 → 32 (GPU)<br>16 → 8 / 32 → 16 (CPU) | <span title="Verified 4K 60 fps Playback">✅</span> | 1 (GPU) / 2 (CPU) | 4 / 8 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-X-MaxQuality.avs) |
-| **Snapdragon C** | `Eco` | Multi-level Coarse | 32×32 / 64×64 | <span title="Unverified Playback (Theoretical 4K block adaptation implemented; pending empirical validation)">⏳</span> | 1 | 2 | <span title="Unsupported: Pure ARM64 CPU NEON execution only">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-Eco.avs) |
-| | `Balanced` | Multi-level Native Fine | 16×16 / 32×32 | <span title="Unverified Playback (Theoretical 4K block adaptation implemented; pending empirical validation)">⏳</span> | 1 | 3 | <span title="Unsupported: Pure ARM64 CPU NEON execution only">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-Balanced.avs) |
-| | `MaxQuality` | Coarse-to-Fine Refinement | 32 → 16 / 64 → 32 | <span title="Unverified Playback (Theoretical 4K block adaptation implemented; pending empirical validation)">⏳</span> | 1 | 4 | <span title="Unsupported: Pure ARM64 CPU NEON execution only">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-MaxQuality.avs) |
+| **Snapdragon C** | `Eco` | Multi-level Coarse | 32×32 / 64×64 | <span title="Unsupported: Empirical 4K playback stalls at 25.2 fps (CPU) / 15.15 fps (D3D12) due to 4 GB RAM/pagefile pressure and 5–10 W fanless ceiling; profile preserves native playback">❌</span> | 1 | 2 | <span title="Unsupported: Pure ARM64 CPU NEON execution only (Adreno A643 saturates at 87%–120% GPU load under D3D12)">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-Eco.avs) |
+| | `Balanced` | Multi-level Native Fine | 16×16 / 32×32 | <span title="Unsupported: Empirical 4K playback stalls at 25.2 fps (CPU) / 15.15 fps (D3D12) due to 4 GB RAM/pagefile pressure and 5–10 W fanless ceiling; profile preserves native playback">❌</span> | 1 | 3 | <span title="Unsupported: Pure ARM64 CPU NEON execution only (Adreno A643 saturates at 87%–120% GPU load under D3D12)">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-Balanced.avs) |
+| | `MaxQuality` | Coarse-to-Fine Refinement | 32 → 16 / 64 → 32 | <span title="Unsupported: Empirical 4K playback stalls at 25.2 fps (CPU) / 15.15 fps (D3D12) due to 4 GB RAM/pagefile pressure and 5–10 W fanless ceiling; profile preserves native playback">❌</span> | 1 | 4 | <span title="Unsupported: Pure ARM64 CPU NEON execution only (Adreno A643 saturates at 87%–120% GPU load under D3D12)">❌</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-C-MaxQuality.avs) |
 | **Snapdragon 8cx Gen 3** | `Eco` | Multi-level Coarse | 32×32 / 64×64 | <span title="Verified 4K 60 fps Playback">✅</span> | 1 | 3 / 4 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-8cxGen3-Eco.avs) |
 | | `Balanced` | Coarse-to-Fine Refinement | 32 → 16 / 64 → 32 | <span title="Verified 4K 60 fps Playback">✅</span> | 1 | 3 / 4 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-8cxGen3-Balanced.avs) |
 | | `MaxQuality` | Coarse-to-Fine Refinement | 32 → 16 / 64 → 32 | <span title="Verified 4K 60 fps Playback">✅</span> | 1 | 3 / 4 | <span title="Opt-in (Preview): Direct3D 12 GPU offload available via USE_D3D12 = true">☑️</span> | [`Raw`](https://raw.githubusercontent.com/tordona/mvtools/mvtools-d3d12/AviSynth/Snapdragon-8cxGen3-MaxQuality.avs) |
@@ -154,6 +154,12 @@ if (src.FrameRate() >= (target_fps * 0.96)) {
     return src
 }
 
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
+    return src
+}
+
 # Dynamic 4K resolution adaptation (doubles block sizes at 4K to preserve block density invariant)
 blk_coarse = is_4k ? 64 : 32
 blk_fine   = is_4k ? 32 : 16
@@ -211,6 +217,12 @@ target_fps = (is_4k && target_fps > 60) ? 60 : target_fps
 
 # Bypass motion interpolation if source is already at or above target_fps (4% NTSC tolerance)
 if (src.FrameRate() >= (target_fps * 0.96)) {
+    return src
+}
+
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
     return src
 }
 
@@ -277,6 +289,12 @@ if (src.FrameRate() >= (target_fps * 0.96)) {
     return src
 }
 
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
+    return src
+}
+
 # Dynamic 4K resolution adaptation (doubles block sizes at 4K to preserve block density invariant)
 blk_coarse = is_4k ? 64 : 32
 blk_fine   = is_4k ? 32 : 16
@@ -331,6 +349,12 @@ target_fps = (is_4k && target_fps > 60) ? 60 : target_fps
 
 # Bypass motion interpolation if source is already at or above target_fps (4% NTSC tolerance)
 if (src.FrameRate() >= (target_fps * 0.96)) {
+    return src
+}
+
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
     return src
 }
 
@@ -390,6 +414,12 @@ target_fps = (is_4k && target_fps > 60) ? 60 : target_fps
 
 # Bypass motion interpolation if source is already at or above target_fps (4% NTSC tolerance)
 if (src.FrameRate() >= (target_fps * 0.96)) {
+    return src
+}
+
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
     return src
 }
 
@@ -468,6 +498,12 @@ if (src.FrameRate() >= (target_fps * 0.96)) {
     return src
 }
 
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
+    return src
+}
+
 # Dynamic 4K Fallback: 7c Gen 2 memory bus (17 GB/s) and VPU are capped at 4K 30 fps.
 # Bypass motion interpolation on 4K streams to maintain smooth native playback.
 if (src.Width() > 2048) {
@@ -529,9 +565,9 @@ Prefetch(threads, 4)
 # Hardware: Qualcomm Snapdragon C (8x Kryo: 1 Prime @ 3.0 GHz + 3 Perf @ 2.6 GHz + 4 Eff @ 2.0 GHz)
 # Architecture: ARM64 NEON CPU Motion Estimation (mvtools2.dll)
 # Generator: Google Antigravity (AIAgentProfileGuide Rev 2.3.11)
-# Target: Fluid 720p–4K 60 fps, Refined 16x16 Edges, 6 W – 8 W Sustained Envelope
-# Revision: 1.1.0 (2026-11-09)
-# Changelog: Optimized 4K playback: mode=0 and blend=false on 4K to eliminate ALU and memory bus saturation, pad_val=0 on 4K
+# Target: Fluid 720p–1080p 60 fps (4K native bypass), Refined 16x16 Edges, 6 W – 8 W Sustained Envelope
+# Revision: 1.3.0 (2026-12-17)
+# Changelog: Reverted opt-in USE_D3D12 (Adreno A643 saturates at 87%-120% GPU load) and added 4K bypass (4 GB RAM/pagefile & 5-10 W thermal ceiling)
 # ==============================================================================
 
 # Core Allocation & Threading Strategy:
@@ -554,6 +590,12 @@ target_fps = (is_4k && target_fps > 60) ? 60 : target_fps
 
 # Bypass motion interpolation if source is already at or above target_fps (4% NTSC tolerance)
 if (src.FrameRate() >= (target_fps * 0.96)) {
+    return src
+}
+
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
     return src
 }
 
@@ -675,6 +717,12 @@ target_fps = (is_4k && target_fps > 60) ? 60 : target_fps
 
 # Bypass motion interpolation if source is already at or above target_fps (4% NTSC tolerance)
 if (src.FrameRate() >= (target_fps * 0.96)) {
+    return src
+}
+
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
     return src
 }
 

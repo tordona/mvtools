@@ -38,6 +38,7 @@ Benchmarks/
 │   ├── BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md
 │   ├── BenchmarkMatrix_Comparison_Snapdragon-8cxGen2.md
 │   ├── BenchmarkMatrix_Comparison_Snapdragon-8cxGen3.md
+│   ├── BenchmarkMatrix_Comparison_Snapdragon-C.md
 │   └── BenchmarkMatrix_Comparison_Snapdragon-X-Plus.md
 ├── PresentMon-arm64.exe                  # Intel PresentMon for ARM64 (DXGI/ETW sub-millisecond frame capture)
 ├── PresentMon-x64.exe                    # Intel PresentMon for x64 (DXGI/ETW sub-millisecond frame capture)
@@ -79,6 +80,7 @@ Verified baseline benchmark reports and comparative matrices across ARM64 Snapdr
 | **Snapdragon 8cx Gen 3** | [**`BenchmarkMatrix_Comparison_Snapdragon-8cxGen3.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-8cxGen3.md) | Lenovo ThinkPad X13s (4x Cortex-X1 + 4x A78, Adreno 690) |
 | **Snapdragon 8cx Gen 2** | [**`BenchmarkMatrix_Comparison_Snapdragon-8cxGen2.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-8cxGen2.md) | Microsoft Surface Pro X SQ2 (Kryo 495, Adreno 680) |
 | **Snapdragon 8cx Gen 1** | [**`BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md) | Microsoft Surface Pro X SQ1 (Kryo 495, Adreno 675) |
+| **Snapdragon C** | [**`BenchmarkMatrix_Comparison_Snapdragon-C.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-C.md) | Qualcomm Snapdragon C (8x Kryo, Adreno A643, 4 GB Fanless) |
 | **Snapdragon 850** | [**`BenchmarkMatrix_Comparison_Snapdragon-850.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-850.md) | Samsung Galaxy Book2 (Kryo 385, Adreno 630, 5 W Fanless) |
 | **Snapdragon 7c Gen 2** | [**`BenchmarkMatrix_Comparison_Snapdragon-7cGen2.md`**](Baseline/BenchmarkMatrix_Comparison_Snapdragon-7cGen2.md) | Samsung Galaxy Book Go (Kryo 468, Adreno 618, 4 GB Fanless) |
 

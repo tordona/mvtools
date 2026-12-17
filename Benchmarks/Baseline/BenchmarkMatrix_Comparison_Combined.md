@@ -1,14 +1,15 @@
 # MVTools Multi-Platform Benchmark Summary
 
-**Generated:** 2026-10-28 17:07:11  
-**Benchmark Suite:** MvToolsBenchmarks-Compare.ps1 (v2.5.0)  
+**Generated:** 2026-12-17 16:35:29  
+**Benchmark Suite:** MvToolsBenchmarks-Compare.ps1 (v2.6.0)  
 **Reference Target:** 1080p 24 fps -> 60 fps Interpolation  
-**Platforms Evaluated:** Snapdragon-7cGen2, Snapdragon-8cxGen1, Snapdragon-850, Snapdragon-8cxGen3, Snapdragon-8cxGen2, Snapdragon-X-Plus, Intel-N100, Core-i5-8259U, Core-i7-11850H, RyzenAI-5-340, Core-i5-1135G7, Core-i3-1215U, Core-i5-7Y54, Generic-x64  
+**Platforms Evaluated:** Snapdragon-C, Snapdragon-7cGen2, Snapdragon-8cxGen1, Snapdragon-850, Snapdragon-8cxGen3, Snapdragon-8cxGen2, Snapdragon-X-Plus, Intel-N100, Core-i5-8259U, Core-i7-11850H, RyzenAI-5-340, Core-i5-1135G7, Core-i3-1215U, Core-i5-7Y54, Generic-x64  
 
 ## Cross-Platform Recommended Daily Driver Matrix (Balanced Tier)
 
 | Platform | Engine | Avg FPS | 1% Low FPS | CPU Load (Avg/Peak) | GPU Load (Avg/Peak) | Dropped Frames | Dedicated Matrix |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Snapdragon C (8x Kryo, Adreno A643) *(Memory-Constrained)*** | CPU NEON | **59.99** | **39.38** | 12.8% / 19.0% | 35.1% / 36.3% | 125 frames *(VSync)* | [Snapdragon-C Matrix](BenchmarkMatrix_Comparison_Snapdragon-C.md) |
 | **Snapdragon 7c Gen 2 (Kryo 468, Adreno 618) *(Memory-Constrained)*** | CPU NEON | **60.00** | **53.97** | 11.6% / 12.7% | 51.4% / 52.1% | 0 frames | [Snapdragon-7cGen2 Matrix](BenchmarkMatrix_Comparison_Snapdragon-7cGen2.md) |
 | **Snapdragon 8cx Gen 1 / SQ1 (Kryo 495, Adreno 675)** | CPU NEON | **60.00** | **53.97** | 11.2% / 12.0% | 24.0% / 25.9% | 0 frames | [Snapdragon-8cxGen1 Matrix](BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md) |
 | **Snapdragon 8cx Gen 1 / SQ1 (Kryo 495, Adreno 675)** | D3D12 GPU | **60.00** | **55.03** | 8.7% / 9.8% | 53.6% / 62.7% | 0 frames | [Snapdragon-8cxGen1 Matrix](BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md) |
@@ -33,6 +34,7 @@
 
 ## Dedicated Platform Comparison Matrices
 
+- **[Snapdragon C (8x Kryo, Adreno A643)](BenchmarkMatrix_Comparison_Snapdragon-C.md)** (Identifier: `Snapdragon-C`): Eco, Balanced, MaxQuality tiers tested
 - **[Snapdragon 7c Gen 2 (Kryo 468, Adreno 618)](BenchmarkMatrix_Comparison_Snapdragon-7cGen2.md)** (Identifier: `Snapdragon-7cGen2`): Eco, Balanced, MaxQuality tiers tested
 - **[Snapdragon 8cx Gen 1 / SQ1 (Kryo 495, Adreno 675)](BenchmarkMatrix_Comparison_Snapdragon-8cxGen1.md)** (Identifier: `Snapdragon-8cxGen1`): Eco, Balanced, MaxQuality tiers tested
 - **[Snapdragon 850 (Kryo 385, Adreno 630)](BenchmarkMatrix_Comparison_Snapdragon-850.md)** (Identifier: `Snapdragon-850`): Eco, Balanced, MaxQuality tiers tested

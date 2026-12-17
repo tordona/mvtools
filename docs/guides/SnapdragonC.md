@@ -94,8 +94,8 @@ The integrated Adreno Video Processing Unit (VPU) includes dedicated hardware de
 ---
 
 > [!NOTE]
-> **Dynamic 4K Resolution Adaptation:**  
-> All profiles support source resolutions from 720p to 4K and automatically detect input dimensions exceeding 2048 px (`is_4k = (src.Width() > 2048)`). For 4K streams (3840×2160), block search dimensions automatically scale 2× to maintain the spatial macro-block count invariant (~8,160 blocks). Additionally, synthesis dynamically switches to fast block projection (`mode=0`) and disables alpha blending (`blend=false`) on 4K to eliminate ALU and memory bus saturation, preserving the 5 W – 10 W fanless thermal envelope.
+> **4K Native Playback Bypass:**  
+> Empirical 4K testing (`tearsofsteel_4k.mov`) on 4 GB Snapdragon C hardware showed that 4K interpolation triggers heavy pagefile swapping (`3,161.2/s` on CPU NEON, `4,976.6/s` on D3D12) and stalls at `25.20 fps` (CPU NEON) / `15.15 fps` (D3D12). All Snapdragon C profiles automatically bypass motion interpolation on 4K streams (`src.Width() > 2048`) to preserve smooth native 4K playback, while targeting sustained 60 fps at 720p–1080p.
 
 ## Profile Comparison: Snapdragon C
 
