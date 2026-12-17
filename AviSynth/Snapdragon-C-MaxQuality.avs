@@ -3,9 +3,9 @@
 # Hardware: Qualcomm Snapdragon C (8x Kryo: 1 Prime @ 3.0 GHz + 3 Perf @ 2.6 GHz + 4 Eff @ 2.0 GHz)
 # Architecture: ARM64 NEON CPU Motion Estimation (mvtools2.dll)
 # Generator: Google Antigravity (AIAgentProfileGuide Rev 2.3.11)
-# Target: Maximum Motion Fidelity 720p–4K 60 fps, Crisp Edge Definition, ~10 W Peak Envelope
-# Revision: 1.1.4 (2026-11-17)
-# Changelog: Enabled full pyramid (levels=0) with plevel=0 for tear-free panning; Parameterized target_fps (default 60, capped at 60 fps on 4K) with target-relative frame rate bypass
+# Target: Maximum Motion Fidelity 720p–1080p 60 fps (4K native bypass), Crisp Edge Definition, ~10 W Peak Envelope
+# Revision: 1.3.0 (2026-12-17)
+# Changelog: Reverted opt-in USE_D3D12 (Adreno A643 saturates at 87%-120% GPU load) and added 4K bypass (4 GB RAM/pagefile & 5-10 W thermal ceiling)
 # ==============================================================================
 
 # Core Allocation & Threading Strategy:
@@ -31,11 +31,14 @@ if (src.FrameRate() >= (target_fps * 0.96)) {
     return src
 }
 
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
+    return src
+}
+
 # Dynamic Resolution Adaptation:
-# Detect 4K (3840x2160 / 4096x2160) vs 1080p/720p.
-# At 4K, 64x64 coarse -> 32x32 fine maintains the exact 120x68 (8,160 blocks) spatial grid
-# density of 1080p 16x16, cutting 4K block evaluations by 75% and preventing memory bus saturation.
-# Radius-1 search, mode=0, and blend=false on 4K keeps compute within 10 W fanless ceiling.
+# Detect 4K vs 1080p/720p (fallback safeguard if 4K bypass is disabled).
 blk_coarse = is_4k ? 64 : 32
 blk_fine   = is_4k ? 32 : 16
 pad_val    = is_4k ? 0 : 4

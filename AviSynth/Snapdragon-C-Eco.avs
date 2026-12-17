@@ -3,9 +3,9 @@
 # Hardware: Qualcomm Snapdragon C (8x Kryo: 1 Prime @ 3.0 GHz + 3 Perf @ 2.6 GHz + 4 Eff @ 2.0 GHz)
 # Architecture: ARM64 NEON CPU Motion Estimation (mvtools2.dll)
 # Generator: Google Antigravity (AIAgentProfileGuide Rev 2.3.11)
-# Target: 60 fps Playback for 720p–4K, Ultra-Low Thermal Impact, 3 W – 5 W Fanless Envelope
-# Revision: 2.0.4 (2026-11-17)
-# Changelog: Enabled full pyramid (levels=0) with plevel=0 for tear-free panning; Parameterized target_fps (default 60, capped at 60 fps on 4K) with target-relative frame rate bypass
+# Target: 60 fps Playback for 720p–1080p (4K native bypass), Ultra-Low Thermal Impact, 3 W – 5 W Fanless Envelope
+# Revision: 2.2.0 (2026-12-17)
+# Changelog: Reverted opt-in USE_D3D12 (Adreno A643 saturates at 87%-120% GPU load) and added 4K bypass (4 GB RAM/pagefile & 5-10 W thermal ceiling)
 # ==============================================================================
 
 # Core Allocation & Threading Strategy:
@@ -30,9 +30,14 @@ if (src.FrameRate() >= (target_fps * 0.96)) {
     return src
 }
 
+# Dynamic 4K Fallback: 4 GB RAM/pagefile pressure and 5-10 W fanless ceiling cannot sustain 4K 60 fps.
+# Bypass motion interpolation on 4K streams to maintain smooth native playback.
+if (is_4k) {
+    return src
+}
+
 # Dynamic Resolution Adaptation:
-# Detect 4K vs 1080p/720p. At 4K, 64x64 blocks maintain the exact 2,040 block count of 1080p 32x32,
-# keeping memory traffic strictly within the 3 W – 5 W fanless thermal envelope.
+# Detect 4K vs 1080p/720p (fallback safeguard if 4K bypass is disabled).
 blk_sz = is_4k ? 64 : 32
 
 # Load Native ARM64 MVTools2 plugin (ARM64 CPU NEON execution)
