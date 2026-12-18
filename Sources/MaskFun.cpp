@@ -128,16 +128,15 @@ void CheckAndPadMaskSmall_BF(BYTE *MaskSmallB, BYTE *MaskSmallF, int nBlkXP, int
 }
 
 
-void MakeVectorOcclusionMaskTime(MVClip &mvClip, int nBlkX, int nBlkY, double dMaskNormFactor, double fGamma, int nPel, uint8_t * occMask, int occMaskPitch, int time256, int blkSizeX, int blkSizeY)
+void MakeVectorOcclusionMaskTime(MVClip &mvClip, int nBlkX, int nBlkY, double dMaskNormFactor, double fGamma, int nPel, uint8_t * occMask, int occMaskPitch, int time256, int nBlkStepX, int nBlkStepY)
 {	// analyse vectors field to detect occlusion
   // fix: 2.7.19.22: use occMaskPitch instead of nBlkX (result of 30 hours debug)
   // or else we have random garbage on bottom right part
-  MemZoneSet(occMask, 0, nBlkX, nBlkY, 0, 0, occMaskPitch); 
-  int time4096X = time256*16/blkSizeX;
-  int time4096Y = time256*16/blkSizeY;
-#if defined(INTEL_INTRINSICS) && !defined(_M_X64)
-  _mm_empty ();
-#endif
+  MemZoneSet(occMask, 0, nBlkX, nBlkY, 0, 0, occMaskPitch);
+  // v * time4096 / 4096: the vector moved to the intermediate time, in blocks. The vectors are in pel units and the
+  // blocks are nBlkStep (blksize - overlap) apart, so the factor is time256/256 / (nBlkStep * nPel), as in MakeSADMaskTime
+  int time4096X = time256*16/(nBlkStepX*nPel);
+  int time4096Y = time256*16/(nBlkStepY*nPel);
   double occnorm = 10 / dMaskNormFactor/nPel;
   int occlusion;
 
@@ -184,9 +183,6 @@ void VectorMasksToOcclusionMaskTime(uint8_t *VXMask, uint8_t *VYMask, int nBlkX,
   MemZoneSet(occMask, 0, nBlkX, nBlkY, 0, 0, nBlkX);
   int time4096X = time256*16/blkSizeX;
   int time4096Y = time256*16/blkSizeY;
-#if defined(INTEL_INTRINSICS) && !defined(_M_X64)
-  _mm_empty ();
-#endif
   double occnorm = 10 / dMaskNormFactor/nPel;
   int occlusion;
   for (int by=0; by<nBlkY; by++)
@@ -227,9 +223,6 @@ void VectorMasksToOcclusionMaskTime(uint8_t *VXMask, uint8_t *VYMask, int nBlkX,
 // it is old pre 1.8 version
 void MakeVectorOcclusionMask(MVClip &mvClip, int nBlkX, int nBlkY, double dMaskNormFactor, double fGamma, int nPel, uint8_t * occMask, int occMaskPitch)
 {	// analyse vectors field to detect occlusion
-#if defined(INTEL_INTRINSICS) && !defined(_M_X64)
-  _mm_empty ();
-#endif
   double occnorm = 10 / dMaskNormFactor/nPel; // empirical
   for (int by=0; by<nBlkY; by++)
   {
@@ -291,9 +284,6 @@ void MakeVectorOcclusionMask(MVClip &mvClip, int nBlkX, int nBlkY, double dMaskN
 void VectorMasksToOcclusionMask(uint8_t *VXMask, uint8_t *VYMask, int nBlkX, int nBlkY, double dMaskNormFactor, double fGamma, int nPel, uint8_t * occMask)
 {	// analyse vectors field to detect occlusion
   // note: dMaskNormFactor was = 1/ml, now is = ml
-#if defined(INTEL_INTRINSICS) && !defined(_M_X64)
-  _mm_empty ();
-#endif
   double occnorm = 10 / dMaskNormFactor/nPel; // empirical
   for (int by=0; by<nBlkY; by++)
   {
@@ -377,7 +367,8 @@ void MakeSADMaskTime(MVClip &mvClip, int nBlkX, int nBlkY, double dSADNormFactor
       }
       int i1 = bxi + byi*nBlkX;
       sad_t sad = mvClip.GetBlock(0, i1).GetSAD();
-      Mask[bx + by*nBlkX] = ByteNorm(sad, dSADNormFactor, fGamma); // bits_per_pixel scale through dSADNormFactor
+      // row stride MaskPitch: MBlockFps passes the padded block count nBlkXP (> nBlkX when the frame is not covered by whole blocks)
+      Mask[bx + by*MaskPitch] = ByteNorm(sad, dSADNormFactor, fGamma); // bits_per_pixel scale through dSADNormFactor
     }
   }
 }
@@ -772,18 +763,18 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
           uint8x16_t vRef = vld1q_u8(pref8 + w);
           uint16x8_t acc_lo = vmlal_u8(vmull_u8(vget_low_u8(vSrc), vInvT), vget_low_u8(vRef), vT);
           uint16x8_t acc_hi = vmlal_u8(vmull_u8(vget_high_u8(vSrc), vInvT), vget_high_u8(vRef), vT);
-          vst1q_u8(pdst8 + w, vcombine_u8(vshrn_n_u16(acc_lo, 8), vshrn_n_u16(acc_hi, 8)));
+          vst1q_u8(pdst8 + w, vcombine_u8(vrshrn_n_u16(acc_lo, 8), vrshrn_n_u16(acc_hi, 8)));
         }
         if (w + 8 <= width)
         {
           uint8x8_t vSrc = vld1_u8(psrc8 + w);
           uint8x8_t vRef = vld1_u8(pref8 + w);
           uint16x8_t acc = vmlal_u8(vmull_u8(vSrc, vInvT), vRef, vT);
-          vst1_u8(pdst8 + w, vshrn_n_u16(acc, 8));
+          vst1_u8(pdst8 + w, vrshrn_n_u16(acc, 8));
           w += 8;
         }
         for (; w < width; w++)
-          pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256) >> 8);
+          pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256 + 128) >> 8);
 
         pdst8 += dst_pitch;
         psrc8 += src_pitch;
@@ -817,10 +808,10 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
           uint16x8_t vRef = vld1q_u16(prefRow + w);
           uint32x4_t acc_lo = vmlal_n_u16(vmull_n_u16(vget_low_u16(vSrc), inv_t16), vget_low_u16(vRef), t16);
           uint32x4_t acc_hi = vmlal_n_u16(vmull_n_u16(vget_high_u16(vSrc), inv_t16), vget_high_u16(vRef), t16);
-          vst1q_u16(pdstRow + w, vcombine_u16(vshrn_n_u32(acc_lo, 8), vshrn_n_u32(acc_hi, 8)));
+          vst1q_u16(pdstRow + w, vcombine_u16(vrshrn_n_u32(acc_lo, 8), vrshrn_n_u32(acc_hi, 8)));
         }
         for (; w < width; w++)
-          pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256) >> 8);
+          pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256 + 128) >> 8);
 
         pdst8 += dst_pitch;
         psrc8 += src_pitch;
@@ -880,12 +871,14 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
       }
       if (time256 > 0 && time256 < 256) {
         const __m128i zero128 = _mm_setzero_si128();
+        const __m128i round128 = _mm_set1_epi16(128);
         const __m128i vT128 = _mm_set1_epi16(static_cast<short>(time256));
         const __m128i vInvT128 = _mm_set1_epi16(static_cast<short>(256 - time256));
 
         if (use_avx2 && width >= 32)
         {
           const __m256i zero256 = _mm256_setzero_si256();
+          const __m256i round256 = _mm256_set1_epi16(128);
           const __m256i vT256 = _mm256_set1_epi16(static_cast<short>(time256));
           const __m256i vInvT256 = _mm256_set1_epi16(static_cast<short>(256 - time256));
 
@@ -898,12 +891,16 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
               __m256i vRef = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(pref8 + w));
               __m256i acc_lo = _mm256_srli_epi16(
                 _mm256_add_epi16(
-                  _mm256_mullo_epi16(_mm256_unpacklo_epi8(vSrc, zero256), vInvT256),
-                  _mm256_mullo_epi16(_mm256_unpacklo_epi8(vRef, zero256), vT256)), 8);
+                  _mm256_add_epi16(
+                    _mm256_mullo_epi16(_mm256_unpacklo_epi8(vSrc, zero256), vInvT256),
+                    _mm256_mullo_epi16(_mm256_unpacklo_epi8(vRef, zero256), vT256)),
+                  round256), 8);
               __m256i acc_hi = _mm256_srli_epi16(
                 _mm256_add_epi16(
-                  _mm256_mullo_epi16(_mm256_unpackhi_epi8(vSrc, zero256), vInvT256),
-                  _mm256_mullo_epi16(_mm256_unpackhi_epi8(vRef, zero256), vT256)), 8);
+                  _mm256_add_epi16(
+                    _mm256_mullo_epi16(_mm256_unpackhi_epi8(vSrc, zero256), vInvT256),
+                    _mm256_mullo_epi16(_mm256_unpackhi_epi8(vRef, zero256), vT256)),
+                  round256), 8);
               _mm256_storeu_si256(reinterpret_cast<__m256i *>(pdst8 + w), _mm256_packus_epi16(acc_lo, acc_hi));
             }
             for (; w + 16 <= width; w += 16)
@@ -912,12 +909,16 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
               __m128i vRef = _mm_loadu_si128(reinterpret_cast<const __m128i *>(pref8 + w));
               __m128i acc_lo = _mm_srli_epi16(
                 _mm_add_epi16(
-                  _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
-                  _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)), 8);
+                  _mm_add_epi16(
+                    _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
+                    _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)),
+                  round128), 8);
               __m128i acc_hi = _mm_srli_epi16(
                 _mm_add_epi16(
-                  _mm_mullo_epi16(_mm_unpackhi_epi8(vSrc, zero128), vInvT128),
-                  _mm_mullo_epi16(_mm_unpackhi_epi8(vRef, zero128), vT128)), 8);
+                  _mm_add_epi16(
+                    _mm_mullo_epi16(_mm_unpackhi_epi8(vSrc, zero128), vInvT128),
+                    _mm_mullo_epi16(_mm_unpackhi_epi8(vRef, zero128), vT128)),
+                  round128), 8);
               _mm_storeu_si128(reinterpret_cast<__m128i *>(pdst8 + w), _mm_packus_epi16(acc_lo, acc_hi));
             }
             if (w + 8 <= width)
@@ -926,13 +927,15 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
               __m128i vRef = _mm_loadl_epi64(reinterpret_cast<const __m128i *>(pref8 + w));
               __m128i acc = _mm_srli_epi16(
                 _mm_add_epi16(
-                  _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
-                  _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)), 8);
+                  _mm_add_epi16(
+                    _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
+                    _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)),
+                  round128), 8);
               _mm_storel_epi64(reinterpret_cast<__m128i *>(pdst8 + w), _mm_packus_epi16(acc, zero128));
               w += 8;
             }
             for (; w < width; w++)
-              pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256) >> 8);
+              pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256 + 128) >> 8);
 
             pdst8 += dst_pitch;
             psrc8 += src_pitch;
@@ -951,12 +954,16 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
             __m128i vRef = _mm_loadu_si128(reinterpret_cast<const __m128i *>(pref8 + w));
             __m128i acc_lo = _mm_srli_epi16(
               _mm_add_epi16(
-                _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
-                _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)), 8);
+                _mm_add_epi16(
+                  _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
+                  _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)),
+                round128), 8);
             __m128i acc_hi = _mm_srli_epi16(
               _mm_add_epi16(
-                _mm_mullo_epi16(_mm_unpackhi_epi8(vSrc, zero128), vInvT128),
-                _mm_mullo_epi16(_mm_unpackhi_epi8(vRef, zero128), vT128)), 8);
+                _mm_add_epi16(
+                  _mm_mullo_epi16(_mm_unpackhi_epi8(vSrc, zero128), vInvT128),
+                  _mm_mullo_epi16(_mm_unpackhi_epi8(vRef, zero128), vT128)),
+                round128), 8);
             _mm_storeu_si128(reinterpret_cast<__m128i *>(pdst8 + w), _mm_packus_epi16(acc_lo, acc_hi));
           }
           if (w + 8 <= width)
@@ -965,13 +972,15 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
             __m128i vRef = _mm_loadl_epi64(reinterpret_cast<const __m128i *>(pref8 + w));
             __m128i acc = _mm_srli_epi16(
               _mm_add_epi16(
-                _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
-                _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)), 8);
+                _mm_add_epi16(
+                  _mm_mullo_epi16(_mm_unpacklo_epi8(vSrc, zero128), vInvT128),
+                  _mm_mullo_epi16(_mm_unpacklo_epi8(vRef, zero128), vT128)),
+                round128), 8);
             _mm_storel_epi64(reinterpret_cast<__m128i *>(pdst8 + w), _mm_packus_epi16(acc, zero128));
             w += 8;
           }
           for (; w < width; w++)
-            pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256) >> 8);
+            pdst8[w] = static_cast<uint8_t>((psrc8[w] * (256 - time256) + pref8[w] * time256 + 128) >> 8);
 
           pdst8 += dst_pitch;
           psrc8 += src_pitch;
@@ -992,11 +1001,13 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
       }
       if (time256 > 0 && time256 < 256) {
         const __m128i v8000_128 = _mm_set1_epi16(static_cast<short>(0x8000));
+        const __m128i round128 = _mm_set1_epi32(128);
         const __m128i vWeights128 = _mm_set1_epi32(((256 - time256) & 0xFFFF) | (time256 << 16));
 
         if (use_avx2 && width >= 16)
         {
           const __m256i v8000_256 = _mm256_set1_epi16(static_cast<short>(0x8000));
+          const __m256i round256 = _mm256_set1_epi32(128);
           const __m256i vWeights256 = _mm256_set1_epi32(((256 - time256) & 0xFFFF) | (time256 << 16));
 
           for (int h = 0; h < height; h++)
@@ -1009,8 +1020,8 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
             {
               __m256i vSrc = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const __m256i *>(psrcRow + w)), v8000_256);
               __m256i vRef = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const __m256i *>(prefRow + w)), v8000_256);
-              __m256i acc_lo = _mm256_srai_epi32(_mm256_madd_epi16(_mm256_unpacklo_epi16(vSrc, vRef), vWeights256), 8);
-              __m256i acc_hi = _mm256_srai_epi32(_mm256_madd_epi16(_mm256_unpackhi_epi16(vSrc, vRef), vWeights256), 8);
+              __m256i acc_lo = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(_mm256_unpacklo_epi16(vSrc, vRef), vWeights256), round256), 8);
+              __m256i acc_hi = _mm256_srai_epi32(_mm256_add_epi32(_mm256_madd_epi16(_mm256_unpackhi_epi16(vSrc, vRef), vWeights256), round256), 8);
               __m256i res = _mm256_xor_si256(_mm256_packs_epi32(acc_lo, acc_hi), v8000_256);
               _mm256_storeu_si256(reinterpret_cast<__m256i *>(pdstRow + w), res);
             }
@@ -1018,13 +1029,13 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
             {
               __m128i vSrc = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i *>(psrcRow + w)), v8000_128);
               __m128i vRef = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i *>(prefRow + w)), v8000_128);
-              __m128i acc_lo = _mm_srai_epi32(_mm_madd_epi16(_mm_unpacklo_epi16(vSrc, vRef), vWeights128), 8);
-              __m128i acc_hi = _mm_srai_epi32(_mm_madd_epi16(_mm_unpackhi_epi16(vSrc, vRef), vWeights128), 8);
+              __m128i acc_lo = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(_mm_unpacklo_epi16(vSrc, vRef), vWeights128), round128), 8);
+              __m128i acc_hi = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(_mm_unpackhi_epi16(vSrc, vRef), vWeights128), round128), 8);
               __m128i res = _mm_xor_si128(_mm_packs_epi32(acc_lo, acc_hi), v8000_128);
               _mm_storeu_si128(reinterpret_cast<__m128i *>(pdstRow + w), res);
             }
             for (; w < width; w++)
-              pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256) >> 8);
+              pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256 + 128) >> 8);
 
             pdst8 += dst_pitch;
             psrc8 += src_pitch;
@@ -1044,13 +1055,13 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
           {
             __m128i vSrc = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i *>(psrcRow + w)), v8000_128);
             __m128i vRef = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i *>(prefRow + w)), v8000_128);
-            __m128i acc_lo = _mm_srai_epi32(_mm_madd_epi16(_mm_unpacklo_epi16(vSrc, vRef), vWeights128), 8);
-            __m128i acc_hi = _mm_srai_epi32(_mm_madd_epi16(_mm_unpackhi_epi16(vSrc, vRef), vWeights128), 8);
+            __m128i acc_lo = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(_mm_unpacklo_epi16(vSrc, vRef), vWeights128), round128), 8);
+            __m128i acc_hi = _mm_srai_epi32(_mm_add_epi32(_mm_madd_epi16(_mm_unpackhi_epi16(vSrc, vRef), vWeights128), round128), 8);
             __m128i res = _mm_xor_si128(_mm_packs_epi32(acc_lo, acc_hi), v8000_128);
             _mm_storeu_si128(reinterpret_cast<__m128i *>(pdstRow + w), res);
           }
           for (; w < width; w++)
-            pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256) >> 8);
+            pdstRow[w] = static_cast<uint16_t>((psrcRow[w] * (256 - time256) + prefRow[w] * time256 + 128) >> 8);
 
           pdst8 += dst_pitch;
           psrc8 += src_pitch;
@@ -1146,8 +1157,8 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
     for (int w = 0; w < width; w++)
     {
       if constexpr (sizeof(pixel_t) < 4)
-        pdst[w] = static_cast<pixel_t>((psrc[w] * (256 - time256) + pref[w] * time256) >> 8);
-      else
+        pdst[w] = static_cast<pixel_t>((psrc[w] * (256 - time256) + pref[w] * time256 + 128) >> 8); // rounded (16 bit: <= 65535*256, fits int)
+      else // pixel_t is float
         pdst[w] = static_cast<pixel_t>(psrc[w] * (1.0f - time_f) + pref[w] * time_f);
     }
     pdst += dst_pitch;
@@ -1160,139 +1171,3 @@ void Blend(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int he
 template void Blend<uint8_t>(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int height, int width, int dst_pitch, int src_pitch, int ref_pitch, int time256, int cpuFlags);
 template void Blend<uint16_t>(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int height, int width, int dst_pitch, int src_pitch, int ref_pitch, int time256, int cpuFlags);
 template void Blend<float>(uint8_t * pdst8, const uint8_t * psrc8, const uint8_t * pref8, int height, int width, int dst_pitch, int src_pitch, int ref_pitch, int time256, int cpuFlags);
-
-template<typename pixel_t>
-void FlowInter(
-  uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel)
-{
-  if (nPel == 1)
-  {
-    FlowInter_NPel <pixel_t, 0>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-  else if (nPel == 2)
-  {
-    FlowInter_NPel <pixel_t, 1>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-  else if (nPel == 4)
-  {
-    FlowInter_NPel <pixel_t, 2>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-}
-
-template<typename pixel_t>
-void FlowInterExtra(
-  uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel,
-  short *VXFullBB, short *VXFullFF, short *VYFullBB, short *VYFullFF)
-{
-  if (nPel == 1)
-  {
-    FlowInterExtra_NPel <pixel_t, 0>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256,
-      VXFullBB, VXFullFF, VYFullBB, VYFullFF
-      );
-  }
-  else if (nPel == 2)
-  {
-    FlowInterExtra_NPel <pixel_t, 1>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256,
-      VXFullBB, VXFullFF, VYFullBB, VYFullFF
-      );
-  }
-  else if (nPel == 4)
-  {
-    FlowInterExtra_NPel <pixel_t, 2>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256,
-      VXFullBB, VXFullFF, VYFullBB, VYFullFF
-      );
-  }
-}
-
-template<typename pixel_t>
-void FlowInterSimple(
-  uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel)
-{
-  if (nPel == 1)
-  {
-    FlowInterSimple_Pel1<pixel_t>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-  else if (nPel == 2)
-  {
-    FlowInterSimple_NPel <pixel_t, 1>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-  else if (nPel == 4)
-  {
-    FlowInterSimple_NPel <pixel_t, 2>(
-      pdst, dst_pitch, prefB, prefF, ref_pitch,
-      VXFullB, VXFullF, VYFullB, VYFullF, MaskB, MaskF,
-      VPitch, width, height, time256
-      );
-  }
-}
-
-// instantiate
-template void FlowInterSimple<uint8_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel );
-template void FlowInterSimple<uint16_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel );
-template void FlowInterSimple<float>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel);
-
-template void FlowInter<uint8_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel );
-template void FlowInter<uint16_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel );
-template void FlowInter<float>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel);
-
-template void FlowInterExtra<uint8_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel,
-  short *VXFullBB, short *VXFullFF, short *VYFullBB, short *VYFullFF);
-template void FlowInterExtra<uint16_t>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel,
-  short *VXFullBB, short *VXFullFF, short *VYFullBB, short *VYFullFF);
-template void FlowInterExtra<float>(uint8_t * pdst, int dst_pitch, const uint8_t *prefB, const uint8_t *prefF, int ref_pitch,
-  short *VXFullB, short *VXFullF, short *VYFullB, short *VYFullF, uint8_t *MaskB, uint8_t *MaskF,
-  int VPitch, int width, int height, int time256, int nPel,
-  short *VXFullBB, short *VXFullFF, short *VYFullBB, short *VYFullFF);
-
-
