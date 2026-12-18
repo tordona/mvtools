@@ -16,7 +16,34 @@ project(${ProjectName} LANGUAGES CXX)
 
 Include("Files.cmake")
 
+# AVX-512 as in AviSynth+: INTEL_INTRINSICS_AVX512 only for x64 builds with a compiler supporting it
+# (MSVC 2019 16.2 (19.22) or newer, GCC / Clang 9.0 or newer). Otherwise the *_avx512.cpp, *_avx512b.cpp files
+# are left out; their dispatch is guarded by INTEL_INTRINSICS_AVX512.
+set(DEFINE_AVX512 FALSE)
+if(ENABLE_INTEL_SIMD AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+  if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|Intel") # native MSVC
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19.22)
+      set(DEFINE_AVX512 TRUE)
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 9.0)
+      set(DEFINE_AVX512 TRUE)
+    endif()
+  else() # Intel and other modern compilers
+    set(DEFINE_AVX512 TRUE)
+  endif()
+  if(NOT DEFINE_AVX512)
+    message(STATUS "Disabling AVX-512: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} is too old")
+  endif()
+endif()
+if(NOT DEFINE_AVX512)
+  list(FILTER MvTools2_Sources EXCLUDE REGEX ".*_avx512b?\\.(cpp|hpp|h)$")
+endif()
+
 add_library(${PluginName} SHARED ${MvTools2_Sources})
+if(DEFINE_AVX512)
+  target_compile_definitions(${PluginName} PRIVATE INTEL_INTRINSICS_AVX512)
+endif()
 
 set_target_properties(${PluginName} PROPERTIES "OUTPUT_NAME" "mvtools2")
 if (MINGW)
@@ -79,9 +106,12 @@ if (MSVC_IDE)
       file(GLOB_RECURSE SRCS_AVX2 "*_avx2.cpp")
       set_source_files_properties(${SRCS_AVX2} PROPERTIES COMPILE_FLAGS " -mavx2 -mfma ")
 
-      # special AVX512 option for source files with *_avx512.cpp pattern
+      # AVX-512 as in AviSynth+: *_avx512.cpp = "FAST" (dispatched on CPUF_AVX512_FAST), *_avx512b.cpp = "BASE"
+      # (F, CD, BW, DQ, VL; dispatched on CPUF_AVX512_BASE)
       file(GLOB_RECURSE SRCS_AVX512 "*_avx512.cpp")
-      set_source_files_properties(${SRCS_AVX512} PROPERTIES COMPILE_FLAGS " -mavx512f -mavx512bw ")
+      set_source_files_properties(${SRCS_AVX512} PROPERTIES COMPILE_FLAGS " -mfma -mbmi2 -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni -mavx512vbmi -mavx512vbmi2 -mavx512bitalg -mavx512vpopcntdq ")
+      file(GLOB_RECURSE SRCS_AVX512B "*_avx512b.cpp")
+      set_source_files_properties(${SRCS_AVX512B} PROPERTIES COMPILE_FLAGS " -mfma -mbmi2 -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl ")
   ELSE()
       # special AVX option for source files with *_avx.cpp pattern
       file(GLOB_RECURSE SRCS_AVX "*_avx.cpp")
@@ -91,8 +121,8 @@ if (MSVC_IDE)
       file(GLOB_RECURSE SRCS_AVX2 "*_avx2.cpp")
       set_source_files_properties(${SRCS_AVX2} PROPERTIES COMPILE_FLAGS " /arch:AVX2 ")
 
-      # special AVX512 option for source files with *_avx512.cpp pattern
-      file(GLOB_RECURSE SRCS_AVX512 "*_avx512.cpp")
+      # AVX-512 FAST (*_avx512.cpp) and BASE (*_avx512b.cpp): MSVC has one option for both
+      file(GLOB_RECURSE SRCS_AVX512 "*_avx512.cpp" "*_avx512b.cpp")
       set_source_files_properties(${SRCS_AVX512} PROPERTIES COMPILE_FLAGS " /arch:AVX512 ")
   ENDIF()
 elseif(ENABLE_NEON_SIMD)
@@ -116,9 +146,20 @@ elseif(ENABLE_INTEL_SIMD)
   file(GLOB_RECURSE SRCS_AVX2 "*_avx2.cpp")
   set_source_files_properties(${SRCS_AVX2} PROPERTIES COMPILE_FLAGS " -mavx2 -mfma ")
 
-  # special AVX512 option for source files with *_avx512.cpp pattern
+  # AVX-512 as in AviSynth+: *_avx512.cpp = "FAST" (dispatched on CPUF_AVX512_FAST), *_avx512b.cpp = "BASE"
+  # (F, CD, BW, DQ, VL; dispatched on CPUF_AVX512_BASE)
   file(GLOB_RECURSE SRCS_AVX512 "*_avx512.cpp")
-  set_source_files_properties(${SRCS_AVX512} PROPERTIES COMPILE_FLAGS " -mavx512f -mavx512bw ")
+  set_source_files_properties(${SRCS_AVX512} PROPERTIES COMPILE_FLAGS " -mfma -mbmi2 -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni -mavx512vbmi -mavx512vbmi2 -mavx512bitalg -mavx512vpopcntdq ")
+  file(GLOB_RECURSE SRCS_AVX512B "*_avx512b.cpp")
+  set_source_files_properties(${SRCS_AVX512B} PROPERTIES COMPILE_FLAGS " -mfma -mbmi2 -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl ")
+endif()
+
+# The flow interpolation kernels, the vector / mask upsizer and the masks (occlusion, SAD, MMask): no fused
+# multiply-add on any platform, so the results are the same on x86 and aarch64 (see MaskFun.hpp,
+# SimpleResize.cpp). A file option, not a pragma: Clang with -ffp-contract=fast (aarch64) ignores the pragma.
+if(NOT MSVC)
+  set_property(SOURCE MaskFun.cpp MaskFun_flow.cpp MaskFun_neon.cpp SimpleResize.cpp SimpleResize_neon.cpp MVMask.cpp
+    APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 endif()
 
 

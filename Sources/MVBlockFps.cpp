@@ -95,8 +95,10 @@ MVBlockFps::MVBlockFps(
   ml = _ml;
   blend = _blend;
 
-  if (mvClipB.GetDeltaFrame() <= 0 || mvClipF.GetDeltaFrame() <= 0)
-    env->ThrowError("MBlockFPS: cannot use motion vectors with absolute frame references.");
+  // the forward vectors are read by the block index of the backward grid: same block layout needed
+  CheckSimilarity(mvClipB, "mvbw", env);
+  CheckSimilarity(mvClipF, "mvfw", env);
+  CheckDeltaPair(mvClipB, mvClipF, env);
 
   // get parameters of prepared super clip - v2.0
   const SuperParams params = GetSuperParams(super->GetVideoInfo());
@@ -111,6 +113,16 @@ MVBlockFps::MVBlockFps(
   pixelsize_super = super->GetVideoInfo().ComponentSize();
   bits_per_pixel_super = super->GetVideoInfo().BitsPerComponent();
   pixelsize_super_shift = ilog2(pixelsize_super);
+  // 16 bit float (half): the input frames are widened to float, the float code writes a float work frame that is
+  // rounded to half once at the end: the float result of the widened clips, rounded (FLOAT16_PLAN.md)
+  half_flag = super->GetVideoInfo().IsFloat16();
+  if (half_flag) {
+    pixelsize_super = sizeof(float);
+    bits_per_pixel_super = 32;
+    pixelsize_super_shift = ilog2(pixelsize_super);
+    vi_work = ClipFnc::float_twin(vi);
+    vi_in_work = ClipFnc::float_twin(super->GetVideoInfo());
+  }
 
   planecount = ClipFnc::nbr_planes_processed(vi);
 
@@ -169,7 +181,7 @@ MVBlockFps::MVBlockFps(
     }
     nWidthE = edge_ext ? grid_w : nWidth;
     nHeightE = edge_ext ? grid_h : nHeight;
-    vi_dst_ext = vi;
+    vi_dst_ext = half_flag ? vi_work : vi;
     vi_dst_ext.width = nWidthE;
     vi_dst_ext.height = nHeightE;
   }
@@ -1638,9 +1650,10 @@ void MVBlockFps::compensate_normal_slice(Slicer::TaskData &td)
       }
     }
 
-    // Blend rest right edge for this row
+    // Blend rest right edge for this row (use edge-extended chroma width to match block grid)
+    const int nWidthEUV = nWidthE / xRatioUVs[1];
     const int restRightY = nWidthE - nBlkSizeX * nBlkXE;
-    const int restRightUV = nWidthUV - nBlkSizeX_UV * nBlkXE;
+    const int restRightUV = nWidthEUV - nBlkSizeX_UV * nBlkXE;
     if (restRightY > 0)
     {
       const int rightOffset_Y = nBlkSizeX * nBlkXE;
@@ -1689,12 +1702,11 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
 {
   int nWidth_B = nBlkXE*(nBlkSizeX - nOverlapX) + nOverlapX;
   int nHeight_B = nBlkYE*(nBlkSizeY - nOverlapY) + nOverlapY;
-  int nHeightUV = nHeightE / yRatioUVs[1];
-  int nWidthUV = nWidthE / xRatioUVs[1];
+  // chroma size of the block grid frame (edge_ext); the members nHeightUV/nWidthUV are the real
+  // frame size, used where dst itself is written (blend fallback on bad vectors)
+  int nHeightEUV = nHeightE / yRatioUVs[1];
+  int nWidthEUV = nWidthE / xRatioUVs[1];
 
-#if defined(INTEL_INTRINSICS) && !defined(_M_X64)
-  _mm_empty();  // paranoya
-#endif
   // intermediate product may be very large! Now I know how to multiply int64
   int nleft = (int)(int64_t(n)* fa / fb);
   int time256 = int((double(n)*double(fa) / double(fb) - nleft) * 256 + 0.5);
@@ -1739,6 +1751,14 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
   PVideoFrame ref = super->GetFrame(nright, env);//  ref for backward compensation
 
   dst = has_at_least_v8 ? env->NewVideoFrameP(vi, &src) : env->NewVideoFrame(vi); // frame property support
+  // half: the input frames widened, the float work frame (with the frame properties), rounded at the end
+  PVideoFrame dstHalf;
+  if (half_flag) {
+    src = ClipFnc::widen_half_frame(src, vi_in_work, env, cpuFlags);
+    ref = ClipFnc::widen_half_frame(ref, vi_in_work, env, cpuFlags);
+    dstHalf = dst;
+    dst = has_at_least_v8 ? env->NewVideoFrameP(vi_work, &dstHalf) : env->NewVideoFrame(vi_work);
+  }
 
   bool needProcessPlanes[3] = { true, !!(nSuperModeYUV & UPLANE) && !isGrey, !!(nSuperModeYUV & VPLANE) && !isGrey};
 
@@ -1766,8 +1786,8 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
       nDstPitches[p] = target->GetPitch(plane);
     }
 
-    // Direct3D 12 GPU Gather-Based Frame Synthesis Offload
-    if (pixelsize_super == 1 && D3D12FlowSynthesis::GetInstance().IsAvailable())
+    // Direct3D 12 GPU Gather-Based Frame Synthesis Offload (8-bit integer only; 16-bit float/half falls back to CPU)
+    if (!half_flag && pixelsize_super == 1 && D3D12FlowSynthesis::GetInstance().IsAvailable())
     {
       const uint8_t* pGpuSrc[3] = {
         pSrc[0] + nSuperHPad + nSrcPitches[0] * nSuperVPad,
@@ -1945,7 +1965,7 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
 
       // blend rest bottom with time weight
       const int restBottomY = nHeightE - nBlkSizeY * nBlkYE;
-      const int restBottomUV = nHeightUV - nBlkSizeY_UV * nBlkYE;
+      const int restBottomUV = nHeightEUV - nBlkSizeY_UV * nBlkYE;
       if (restBottomY > 0)
       {
         for (int p = 0; p < 3; p++)
@@ -1956,7 +1976,7 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
             const int bottomSrcOffset = (int64_t)rowOffset * nSrcPitches[p];
             const int bottomRefOffset = (int64_t)rowOffset * nRefPitches[p];
             const int bottomHeight = (p == 0) ? restBottomY : restBottomUV;
-            const int planeWidth = (p == 0) ? nWidthE : nWidthUV;
+            const int planeWidth = (p == 0) ? nWidthE : nWidthEUV;
 
             if (pixelsize_super == 1)
               Blend<uint8_t>(pDst[p] + bottomOffset, pSrc[p] + bottomSrcOffset, pRef[p] + bottomRefOffset,
@@ -1987,21 +2007,21 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
               pSrc[p] + pixelsize_super *(p == 0 ? nWidth_B : nWidth_B_UV),
               pRef[p] + pixelsize_super *(p == 0 ? nWidth_B : nWidth_B_UV),
               p == 0 ? nHeight_B : nHeight_B_UV,
-              p == 0 ? nWidthE - nWidth_B : nWidthUV - nWidth_B_UV,
+              p == 0 ? nWidthE - nWidth_B : nWidthEUV - nWidth_B_UV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
           else if (pixelsize_super == 2)
             Blend<uint16_t>(pDst[p] + pixelsize_super *(p == 0 ? nWidth_B : nWidth_B_UV),
               pSrc[p] + pixelsize_super *(p == 0 ? nWidth_B : nWidth_B_UV),
               pRef[p] + pixelsize_super *(p == 0 ? nWidth_B : nWidth_B_UV),
               p == 0 ? nHeight_B : nHeight_B_UV,
-              p == 0 ? nWidthE - nWidth_B : nWidthUV - nWidth_B_UV,
+              p == 0 ? nWidthE - nWidth_B : nWidthEUV - nWidth_B_UV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
           else if (pixelsize_super == 4)
             Blend<float>(pDst[p] + pixelsize_super * (p == 0 ? nWidth_B : nWidth_B_UV),
               pSrc[p] + pixelsize_super * (p == 0 ? nWidth_B : nWidth_B_UV),
               pRef[p] + pixelsize_super * (p == 0 ? nWidth_B : nWidth_B_UV),
               p == 0 ? nHeight_B : nHeight_B_UV,
-              p == 0 ? nWidthE - nWidth_B : nWidthUV - nWidth_B_UV,
+              p == 0 ? nWidthE - nWidth_B : nWidthEUV - nWidth_B_UV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
         }
       }
@@ -2010,25 +2030,25 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
       {
         if (needProcessPlanes[p]) {
           if (pixelsize_super == 1)
-            Blend<uint8_t>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B / yRatioUVs[1]),
+            Blend<uint8_t>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pSrc[p] + nSrcPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pRef[p] + nRefPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
-              p == 0 ? nHeightE - nHeight_B : nHeightUV - nHeight_B_UV,
-              p == 0 ? nWidthE : nWidthUV,
+              p == 0 ? nHeightE - nHeight_B : nHeightEUV - nHeight_B_UV,
+              p == 0 ? nWidthE : nWidthEUV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
           else if (pixelsize_super == 2)
-            Blend<uint16_t>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B / yRatioUVs[1]),
+            Blend<uint16_t>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pSrc[p] + nSrcPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pRef[p] + nRefPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
-              p == 0 ? nHeightE - nHeight_B : nHeightUV - nHeight_B_UV,
-              p == 0 ? nWidthE : nWidthUV,
+              p == 0 ? nHeightE - nHeight_B : nHeightEUV - nHeight_B_UV,
+              p == 0 ? nWidthE : nWidthEUV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
           else if (pixelsize_super == 4)
-            Blend<float>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B / yRatioUVs[1]),
+            Blend<float>(pDst[p] + nDstPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pSrc[p] + nSrcPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
               pRef[p] + nRefPitches[p] * (p == 0 ? nHeight_B : nHeight_B_UV),
-              p == 0 ? nHeightE - nHeight_B : nHeightUV - nHeight_B_UV,
-              p == 0 ? nWidthE : nWidthUV,
+              p == 0 ? nHeightE - nHeight_B : nHeightEUV - nHeight_B_UV,
+              p == 0 ? nWidthE : nWidthEUV,
               nDstPitches[p], nSrcPitches[p], nRefPitches[p], time256, cpuFlags);
         }
       }
@@ -2109,6 +2129,11 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
     if (edge_ext)
       crop_frame_into(dst, dstExt, nWidth, nHeight, isGrey ? 1 : 3, nLogxRatioUVs[1], nLogyRatioUVs[1], pixelsize_super, env);
 
+    if (half_flag) {
+      if (has_at_least_v8) env->copyFrameProps(dst, dstHalf);
+      ClipFnc::narrow_to_half(dstHalf, dst, vi, cpuFlags);
+      dst = dstHalf;
+    }
     ClipFnc::copy_alpha_from(dst, child, time256 < 128 ? nleft : nright, vi, env); // alpha of the nearest frame
     return dst;
   }
@@ -2116,11 +2141,15 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
   else // bad
   {
     PVideoFrame src = child->GetFrame(nleft, env); // it is easy to use child here - v2.0
-    env->copyFrameProps(src, dst); // frame property support
+    if (has_at_least_v8) env->copyFrameProps(src, dst); // frame property support (interface V8+)
 
     if (blend) //let's blend src with ref frames like ConvertFPS
     {
       PVideoFrame ref = child->GetFrame(nright, env);
+      if (half_flag) { // the child frames widened, as the finest frames above
+        src = ClipFnc::widen_half_frame(src, vi_work, env, cpuFlags);
+        ref = ClipFnc::widen_half_frame(ref, vi_work, env, cpuFlags);
+      }
       PROFILE_START(MOTION_PROFILE_FLOWINTER);
       int planes_y[4] = { PLANAR_Y, PLANAR_U, PLANAR_V, PLANAR_A };
       int planes_r[4] = { PLANAR_G, PLANAR_B, PLANAR_R, PLANAR_A };
@@ -2164,6 +2193,11 @@ PVideoFrame __stdcall MVBlockFps::GetFrame(int n, IScriptEnvironment* env)
       }
       PROFILE_STOP(MOTION_PROFILE_FLOWINTER);
 
+      if (half_flag) {
+        if (has_at_least_v8) env->copyFrameProps(dst, dstHalf);
+        ClipFnc::narrow_to_half(dstHalf, dst, vi, cpuFlags);
+        dst = dstHalf;
+      }
       ClipFnc::copy_alpha_from(dst, child, time256 < 128 ? nleft : nright, vi, env); // alpha of the nearest frame
       return dst;
     }
