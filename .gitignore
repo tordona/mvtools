@@ -306,3 +306,7 @@ AviSynth/Xeon-*.avs
 
 # Companion projects
 AvsAffinity/
+
+# Internal engineering logs & playbooks
+logs/
+AGENTS.md
